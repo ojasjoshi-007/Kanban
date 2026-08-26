@@ -11,6 +11,9 @@ A simple Kanban board for keeping track of what you are working on.
 - Reorder cards within a column
 - Persist board changes in `localStorage`
 
+## Live Demo
+[View Live Demo](https://kanban-ten-ecru.vercel.app/)
+
 ## Run Locally
 
 Install dependencies:
