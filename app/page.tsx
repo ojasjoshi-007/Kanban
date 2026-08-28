@@ -4,8 +4,9 @@ import { FormEvent, useEffect, useState } from "react";
 
 type ColumnId = "todo" | "progress" | "done";
 type Task = { id: string; title: string; description: string; column: ColumnId };
+type Column = { id: ColumnId; title: string; color: string };
 
-const columns: { id: ColumnId; title: string; color: string }[] = [
+const initialColumns: Column[] = [
   { id: "todo", title: "To do", color: "blue" },
   { id: "progress", title: "In progress", color: "amber" },
   { id: "done", title: "Done", color: "emerald" },
@@ -19,6 +20,7 @@ const starterTasks: Task[] = [
 ];
 
 export default function Home() {
+  const [columns, setColumns] = useState<Column[]>(initialColumns);
   const [tasks, setTasks] = useState<Task[]>(starterTasks);
   const [hydrated, setHydrated] = useState(false);
   const [addingTo, setAddingTo] = useState<ColumnId | null>(null);
@@ -32,12 +34,25 @@ export default function Home() {
     if (saved) {
       try { setTasks(JSON.parse(saved) as Task[]); } catch { window.localStorage.removeItem("bright-kanban-tasks"); }
     }
+    const savedColumns = window.localStorage.getItem("bright-kanban-columns");
+    if (savedColumns) {
+      try {
+        const parsedColumns = JSON.parse(savedColumns) as Column[];
+        if (parsedColumns.length === initialColumns.length && parsedColumns.every((column) => initialColumns.some((initialColumn) => initialColumn.id === column.id))) {
+          setColumns(parsedColumns);
+        }
+      } catch { window.localStorage.removeItem("bright-kanban-columns"); }
+    }
     setHydrated(true);
   }, []);
 
   useEffect(() => {
     if (hydrated) window.localStorage.setItem("bright-kanban-tasks", JSON.stringify(tasks));
   }, [tasks, hydrated]);
+
+  useEffect(() => {
+    if (hydrated) window.localStorage.setItem("bright-kanban-columns", JSON.stringify(columns));
+  }, [columns, hydrated]);
 
   function addTask(event: FormEvent<HTMLFormElement>, column: ColumnId) {
     event.preventDefault();
@@ -86,6 +101,12 @@ export default function Home() {
     }, 180);
   }
 
+  function renameColumn(id: ColumnId, title: string) {
+    const nextTitle = title.trim() || initialColumns.find((column) => column.id === id)?.title;
+    if (!nextTitle) return;
+    setColumns((current) => current.map((column) => column.id === id ? { ...column, title: nextTitle } : column));
+  }
+
   return (
     <main className="min-h-screen px-5 py-8 text-slate-900 sm:px-8 lg:px-12">
       <div className="mx-auto max-w-7xl">
@@ -101,7 +122,7 @@ export default function Home() {
             const columnTasks = tasks.filter((task) => task.column === column.id);
             const isDropping = dropTarget === column.id && draggedId !== null;
             return <div key={column.id} onDragOver={(event) => { event.preventDefault(); setDropTarget(column.id); setDropBeforeId(null); }} onDragLeave={() => { setDropTarget(null); setDropBeforeId(null); }} onDrop={() => moveTask(column.id)} className={`column-${column.color} flex min-h-[31rem] flex-col p-4 transition-colors ${isDropping ? "column-is-dropping" : ""}`}>
-              <div className="mb-5 flex items-start justify-between gap-3"><h2 className="font-[family-name:var(--font-display)] text-2xl font-semibold">{column.title}</h2></div>
+              <div className="mb-5 flex items-start justify-between gap-3"><input aria-label={`Column name: ${column.title}`} value={column.title} onChange={(event) => setColumns((current) => current.map((item) => item.id === column.id ? { ...item, title: event.target.value } : item))} onBlur={(event) => renameColumn(column.id, event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} className="min-w-0 flex-1 bg-transparent font-[family-name:var(--font-display)] text-2xl font-semibold outline-none focus:border-b focus:border-slate-400" /></div>
               <div className="flex flex-1 flex-col gap-3">
                 {columnTasks.map((task) => <article key={task.id} draggable onDragStart={() => { setDraggedId(task.id); setDropTarget(task.column); }} onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); setDropTarget(column.id); setDropBeforeId(task.id); }} onDragEnd={clearDragState} onDrop={(event) => { event.stopPropagation(); moveTask(column.id, task.id); }} className={`task-card task-card-${column.color} group cursor-grab border border-slate-200 bg-white p-4 shadow-[0_2px_8px_rgba(15,23,42,0.05)] active:cursor-grabbing ${draggedId === task.id ? "is-dragging" : ""} ${deletingId === task.id ? "is-deleting" : ""} ${dropBeforeId === task.id && draggedId !== task.id ? "is-drop-target" : ""}`}><div className="flex items-start justify-between gap-3"><h3 className="font-semibold leading-6 text-slate-800">{task.title}</h3><button type="button" aria-label={`Delete ${task.title}`} onClick={() => deleteTask(task.id)} className="delete-button opacity-60 transition-opacity hover:opacity-100">x</button></div>{task.description && <p className="mt-2 text-sm leading-6 text-slate-500">{task.description}</p>}</article>)}
                 {columnTasks.length === 0 && <div className="flex flex-1 items-center justify-center border border-dashed border-slate-300 px-6 text-center text-sm text-slate-400">Drop a card here</div>}
